@@ -21,7 +21,7 @@ python3 main.py
 ```
 
 It speaks the agent-fun/bars-replay/v1 line protocol on stdin/stdout via the
-bundled `makefun_bars.py` shim (Python standard library only).
+vendored `vendor/makefun_bars.py` shim (Python standard library only).
 
 ---
 

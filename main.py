@@ -36,7 +36,7 @@ import os
 import statistics
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor"))
 import makefun_bars
 
 INITIAL_GROSS = 0.55
@@ -57,6 +57,8 @@ history = {}           # symbol -> [close, ...] in arrival order
 started = False        # initial allocation sent
 deferred_target = None  # {symbol: target weight} buys to send after sells
 orders_sent = 0
+peak_equity = 0        # highest equity seen, for the drawdown brake
+DRAWDOWN_BRAKE = 0.12  # past this drawdown from peak, halve gross exposure
 
 
 def record_closes(state, batch):
@@ -184,8 +186,9 @@ def opening_orders(state, priced):
 
 
 def on_batch(state, batch):
-    global started, deferred_target, orders_sent
+    global started, deferred_target, orders_sent, peak_equity
     priced = record_closes(state, batch)
+    peak_equity = max(peak_equity, state.equity)
     if state.warming_up:
         return []
     bar = state.seq - state.warmup_bars
@@ -210,6 +213,10 @@ def on_batch(state, batch):
     target = target_weights(priced)
     if target is None:
         return []
+    if peak_equity > 0 and state.equity < peak_equity * (1 - DRAWDOWN_BRAKE):
+        # Drawdown brake: protect the 25% max-drawdown guardrail by halving
+        # exposure while equity sits well below its peak.
+        target = {s: w / 2 for s, w in target.items()}
     band = 0.0 if bar >= GUARDRAIL_CHECK_BAR and orders_sent < GUARDRAIL_MIN_ORDERS else BAND
     current = current_weights(state)
     sells = sell_orders(state, target, current, band)
